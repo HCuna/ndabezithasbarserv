@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ndabezitha's Bar - POS System</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; padding: 0; }
+        body { background-color: #0f172a; color: #f8fafc; display: flex; height: 100vh; overflow: hidden; }
+        
+        /* Sidebar Navigation */
+        #sidebar { width: 240px; background-color: #1e293b; display: flex; flex-direction: column; border-right: 1px solid #334155; }
+        #sidebar .logo { padding: 15px 20px; text-align: center; background-color: #0284c7; color: #fff; font-weight: bold; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        #sidebar .logo img { width: 35px; height: 35px; border-radius: 50%; object-fit: cover; border: 1px solid #fff; }
+        #sidebar .user-badge { padding: 10px 20px; background-color: #334155; font-size: 0.85rem; text-align: center; color: #38bdf8; font-weight: bold; }
+        #sidebar nav { display: flex; flex-direction: column; margin-top: 10px; }
+        #sidebar nav button { background: none; border: none; color: #94a3b8; padding: 15px 20px; text-align: left; font-size: 1rem; cursor: pointer; transition: 0.2s; display: flex; align-items: center; gap: 10px; }
+        #sidebar nav button:hover, #sidebar nav button.active { background-color: #334155; color: #fff; border-left: 4px solid #0284c7; }
+        #sidebar nav button.admin-only { display: none; }
+
+        /* Main Container */
+        #main { flex: 1; padding: 25px; overflow-y: auto; background-color: #0f172a; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+
+        /* UI Cards & Tables */
+        .card { background-color: #1e293b; padding: 20px; border-radius: 8px; border: 1px solid #334155; margin-bottom: 20px; }
+        h2 { margin-bottom: 15px; color: #38bdf8; font-size: 1.5rem; }
+        .grid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .kpi-card { background-color: #334155; padding: 15px; border-radius: 6px; text-align: center; }
+        .kpi-card h3 { font-size: 0.85rem; color: #94a3b8; text-transform: uppercase; }
+        .kpi-card p { font-size: 1.5rem; font-weight: bold; color: #f8fafc; margin-top: 5px; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #334155; }
+        th { background-color: #334155; color: #38bdf8; }
+        tr:hover { background-color: #1e293b; }
+
+        /* Form Controls */
+        input, select, button.btn { padding: 10px; border-radius: 4px; border: 1px solid #334155; background-color: #0f172a; color: #fff; font-size: 1rem; }
+        input:focus, select:focus { border-color: #0284c7; outline: none; }
+        button.btn-primary { background-color: #0284c7; color: white; border: none; cursor: pointer; font-weight: bold; }
+        button.btn-primary:hover { background-color: #0369a1; }
+        button.btn-danger { background-color: #ef4444; color: white; border: none; cursor: pointer; }
+
+        /* Login Screen Overlay */
+        #login-screen { position: fixed; inset: 0; background-color: #0f172a; display: flex; justify-content: center; align-items: center; z-index: 100; }
+        .login-box { background-color: #1e293b; padding: 40px; border-radius: 8px; width: 340px; border: 1px solid #334155; text-align: center; }
+        .login-box select, .login-box input { width: 100%; margin-bottom: 15px; }
+        .login-logo { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 15px; border: 2px solid #0284c7; }
+
+        /* POS Terminal Special View */
+        .pos-container { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+        .pos-display { background-color: #166534; padding: 20px; border-radius: 8px; text-align: right; margin-bottom: 15px; }
+        .pos-display .label { font-size: 1rem; color: #bbf7d0; }
+        .pos-display .val { font-size: 3rem; font-weight: bold; color: #ffffff; }
+    </style>
+</head>
+<body>
+
+    <!-- LOGIN SCREEN WITH 2 ROLES -->
+    <div id="login-screen">
+        <div class="login-box">
+            <img src="zitha.png" alt="Ndabezitha's Bar Logo" class="login-logo">
+            <h2>Ndabezitha's Bar</h2>
+            <p style="color: #94a3b8; margin-bottom: 15px;">Acesso ao Sistema</p>
+            
+            <label style="display:block; text-align:left; font-size:0.85rem; margin-bottom:5px; color:#cbd5e1;">Perfil de Acesso:</label>
+            <select id="login-role">
+                <option value="caixa">Funcionário do Caixa</option>
+                <option value="admin">Administrador / Gerente</option>
+            </select>
+            
+            <input type="password" id="login-pass" placeholder="Palavra-passe">
+
+            <button class="btn btn-primary" style="width: 100%;" onclick="autenticar()">Entrar no Sistema</button>
+            <p id="login-msg" style="color: #ef4444; margin-top: 10px; font-size: 0.85rem;"></p>
+        </div>
+    </div>
+
+    <!-- MAIN SIDEBAR -->
+    <div id="sidebar">
+        <div class="logo">
+            <img src="zitha.png" alt="Logo">
+            <span>Ndabezitha's Bar</span>
+        </div>
+        <div class="user-badge" id="current-user-badge">CAIXA OPERACIONAL</div>
+        <nav>
+            <button onclick="nav('tab-vendas')" id="btn-vendas" class="active">🛒 Vendas (Caixa POS)</button>
+            <button onclick="nav('tab-menu')" id="btn-menu" class="admin-only">📌 Painel Geral</button>
+            <button onclick="nav('tab-produtos')" id="btn-produtos" class="admin-only">📦 Gestão de Produtos</button>
+            <button onclick="nav('tab-caixa')" id="btn-caixa">💵 Caixa Diário</button>
+            <button onclick="nav('tab-relatorios')" id="btn-relatorios" class="admin-only">📊 Relatórios</button>
+            <button onclick="logout()" style="margin-top: auto; color: #ef4444;">🚪 Sair</button>
+        </nav>
+    </div>
+
+    <!-- MAIN CONTENT AREA -->
+    <div id="main">
+
+        <!-- 1. VENDAS (POS CAIXA SUPERMERCADO) TAB -->
+        <div id="tab-vendas" class="tab-content active">
+            <h2>Frente de Caixa (Terminal POS)</h2>
+            <div class="pos-container">
+                <div>
+                    <div class="card">
+                        <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                            <select id="pos-select-produto" style="flex: 2;"></select>
+                            <input type="number" id="pos-qtd" value="1" min="1" style="width: 80px;">
+                            <button class="btn btn-primary" onclick="adicionarItemPOS()">Adicionar Item</button>
+                        </div>
+                        <table>
+                            <thead>
+                                <tr><th>Item</th><th>Descrição</th><th>Qtd</th><th>Preço</th><th>Subtotal</th><th>Ação</th></tr>
+                            </thead>
+                            <tbody id="pos-carrinho"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div>
+                    <div class="pos-display">
+                        <div class="label">TOTAL A PAGAR</div>
+                        <div class="val" id="pos-total-val">0.00</div>
+                    </div>
+                    <div class="card">
+                        <h3>Pagamento</h3>
+                        <label style="display:block; margin: 10px 0 5px;">Forma de Pagamento: <span style="color: #ef4444;">*</span></label>
+                        <select id="pos-forma-pag" style="width: 100%;">
+                            <option value="">-- Selecione --</option>
+                            <option value="Dinheiro">Dinheiro</option>
+                            <option value="M-Pesa">M-Pesa</option>
+                            <option value="E-Mola">E-Mola</option>
+                            <option value="Cartão POS">Cartão POS</option>
+                        </select>
+                        <label style="display:block; margin: 10px 0 5px;">Valor Recebido (MZN): <span style="color: #ef4444;">*</span></label>
+                        <input type="number" id="pos-valor-rec" placeholder="Digite o valor pago..." style="width: 100%;" oninput="calcularTroco()">
+                        <div style="margin-top: 15px; font-size: 1.2rem; font-weight: bold;">
+                            Troco: <span id="pos-troco-val" style="color: #38bdf8;">0.00 MZN</span>
+                        </div>
+                        <button class="btn btn-primary" style="width: 100%; margin-top: 20px; padding: 15px; font-size: 1.1rem;" onclick="finalizarVenda()">FINALIZAR VENDA</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. MENU TAB (ADMIN) -->
+        <div id="tab-menu" class="tab-content">
+            <h2>Painel Geral de Controle (Administrador)</h2>
+            <div class="grid-cards">
+                <div class="kpi-card"><h3>Total Faturado</h3><p id="dash-faturamento">0.00 MZN</p></div>
+                <div class="kpi-card"><h3>Vendas Realizadas</h3><p id="dash-qtd-vendas">0</p></div>
+                <div class="kpi-card"><h3>Saldo em Caixa</h3><p id="dash-saldo-caixa">0.00 MZN</p></div>
+            </div>
+            <div class="card">
+                <h3>Ações de Gestão</h3>
+                <div style="display: flex; gap: 10px; margin-top: 15px;">
+                    <button class="btn btn-primary" onclick="nav('tab-produtos')">Cadastrar Novos Produtos</button>
+                    <button class="btn" onclick="nav('tab-relatorios')">Ver Relatórios Financeiros</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. PRODUTOS TAB (ADMIN) -->
+        <div id="tab-produtos" class="tab-content">
+            <h2>Gestão de Produtos & Estoque (Administrador)</h2>
+            <div class="card">
+                <h3>Novo Produto</h3>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px;">
+                    <input type="text" id="p-nome" placeholder="Descrição do Produto">
+                    <input type="text" id="p-cat" placeholder="Categoria">
+                    <input type="number" id="p-preco" placeholder="Preço (MZN)" step="0.01">
+                    <input type="number" id="p-estoque" placeholder="Qtd Estoque">
+                    <button class="btn btn-primary" onclick="cadastrarProduto()">Adicionar</button>
+                </div>
+            </div>
+            <div class="card">
+                <h3>Lista de Produtos Cadastrados</h3>
+                <table>
+                    <thead>
+                        <tr><th>ID / Código</th><th>Descrição</th><th>Categoria</th><th>Preço</th><th>Estoque</th><th>Ações</th></tr>
+                    </thead>
+                    <tbody id="tbl-produtos"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 4. CAIXA TAB -->
+        <div id="tab-caixa" class="tab-content">
+            <h2>Fluxo de Caixa Diário</h2>
+            <div class="card">
+                <h3>Lançamento de Caixa (Entrada / Sangria)</h3>
+                <div style="display: flex; gap: 10px; margin-top: 10px;">
+                    <input type="text" id="cx-desc" placeholder="Descrição (Ex: Troco Inicial, Compra Gelo)" style="flex: 2;">
+                    <select id="cx-tipo"><option value="Entrada">Entrada</option><option value="Saída">Saída / Sangria</option></select>
+                    <input type="number" id="cx-valor" placeholder="Valor (MZN)" step="0.01">
+                    <button class="btn btn-primary" onclick="registrarCaixa()">Registrar</button>
+                </div>
+            </div>
+            <div class="card">
+                <h3>Movimentações do Caixa</h3>
+                <table>
+                    <thead><tr><th>Data / Hora</th><th>Descrição</th><th>Tipo</th><th>Valor</th></tr></thead>
+                    <tbody id="tbl-caixa"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 5. RELATÓRIOS TAB (ADMIN) -->
+        <div id="tab-relatorios" class="tab-content">
+            <h2>Relatórios de Desempenho (Administrador)</h2>
+            <div class="grid-cards">
+                <div class="kpi-card"><h3>Faturamento Bruto</h3><p id="rel-faturamento">0.00 MZN</p></div>
+                <div class="kpi-card"><h3>Total de Produtos Vendidos</h3><p id="rel-itens">0</p></div>
+            </div>
+            <div class="card">
+                <h3>Histórico Completo de Vendas</h3>
+                <table>
+                    <thead><tr><th>Nº Venda</th><th>Data / Hora</th><th>Pagamento</th><th>Total</th></tr></thead>
+                    <tbody id="tbl-rel-vendas"></tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        let usuarioAtual = null;
+
+        // DATA STATE
+        let estado = JSON.parse(localStorage.getItem('ndabezitha_db')) || {
+            produtos: [
+                { id: 101, nome: "Cerveja 2M 330ml", cat: "Bebidas", preco: 75, estoque: 150 },
+                { id: 102, nome: "Cerveja Laurentina Preta", cat: "Bebidas", preco: 85, estoque: 100 },
+                { id: 103, nome: "Whisky Red Label (Dose)", cat: "Bebidas", preco: 250, estoque: 40 },
+                { id: 104, nome: "Refrigerante Coca-Cola 350ml", cat: "Sem Álcool", preco: 50, estoque: 80 },
+                { id: 105, nome: "Porção de Frango", cat: "Petiscos", preco: 400, estoque: 25 }
+            ],
+            vendas: [],
+            caixa: [
+                { data: new Date().toLocaleString(), desc: "Fundo de Caixa Inicial", tipo: "Entrada", valor: 2000 }
+            ]
+        };
+
+        let carrinhoPOS = [];
+
+        function salvarDados() {
+            localStorage.setItem('ndabezitha_db', JSON.stringify(estado));
+            renderizarTudo();
+        }
+
+        // AUTHENTICATION & ACCESS CONTROL
+        function autenticar() {
+            const role = document.getElementById('login-role').value;
+            const pass = document.getElementById('login-pass').value;
+            const msg = document.getElementById('login-msg');
+
+            if (role === 'caixa' && pass === '1111') {
+                usuarioAtual = { role: 'caixa', nome: 'Operador de Caixa' };
+                iniciarSessao();
+            } else if (role === 'admin' && pass === '9999') {
+                usuarioAtual = { role: 'admin', nome: 'Administrador' };
+                iniciarSessao();
+            } else {
+                msg.innerText = 'Palavra-passe incorreta para o perfil selecionado!';
+            }
+        }
+
+        function iniciarSessao() {
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('login-pass').value = '';
+            document.getElementById('login-msg').innerText = '';
+
+            const badge = document.getElementById('current-user-badge');
+            const adminButtons = document.querySelectorAll('.admin-only');
+
+            if (usuarioAtual.role === 'admin') {
+                badge.innerText = '👤 ADMINISTRAÇÃO';
+                badge.style.color = '#38bdf8';
+                adminButtons.forEach(b => b.style.display = 'flex');
+                nav('tab-menu');
+            } else {
+                badge.innerText = '🛒 CAIXA OPERACIONAL';
+                badge.style.color = '#22c55e';
+                adminButtons.forEach(b => b.style.display = 'none');
+                nav('tab-vendas');
+            }
+        }
+
+        function logout() {
+            usuarioAtual = null;
+            document.getElementById('login-screen').style.display = 'flex';
+        }
+
+        // NAVIGATION SYSTEM
+        function nav(tabId) {
+            document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('#sidebar nav button').forEach(b => b.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            const btn = document.getElementById('btn-' + tabId.replace('tab-', ''));
+            if(btn) btn.classList.add('active');
+        }
+
+        // PRODUCTS MANAGEMENT (ADMIN)
+        function cadastrarProduto() {
+            if (usuarioAtual.role !== 'admin') return;
+            const nome = document.getElementById('p-nome').value;
+            const cat = document.getElementById('p-cat').value;
+            const preco = parseFloat(document.getElementById('p-preco').value);
+            const estoque = parseInt(document.getElementById('p-estoque').value);
+
+            if (nome && preco && estoque) {
+                const id = 100 + estado.produtos.length + 1;
+                estado.produtos.push({ id, nome, cat: cat || 'Geral', preco, estoque });
+                document.getElementById('p-nome').value = '';
+                document.getElementById('p-preco').value = '';
+                document.getElementById('p-estoque').value = '';
+                salvarDados();
+            }
+        }
+
+        function removerProduto(id) {
+            if (usuarioAtual.role !== 'admin') return;
+            estado.produtos = estado.produtos.filter(p => p.id !== id);
+            salvarDados();
+        }
+
+        // POS TERMINAL LOGIC
+        function adicionarItemPOS() {
+            const id = parseInt(document.getElementById('pos-select-produto').value);
+            const qtd = parseInt(document.getElementById('pos-qtd').value);
+            const prod = estado.produtos.find(p => p.id === id);
+
+            if (!prod) return;
+
+            if (isNaN(qtd) || qtd <= 0) {
+                alert('Por favor, informe uma quantidade válida superior a 0.');
+                return;
+            }
+
+            const itemExistente = carrinhoPOS.find(c => c.id === id);
+            const qtdJáNoCarrinho = itemExistente ? itemExistente.qtd : 0;
+            const totalSolicitado = qtdJáNoCarrinho + qtd;
+
+            if (prod.estoque <= 0) {
+                alert(`Atenção: O produto "${prod.nome}" está esgotado no estoque!`);
+                return;
+            }
+
+            if (totalSolicitado > prod.estoque) {
+                const disponivelParaAdicionar = prod.estoque - qtdJáNoCarrinho;
+                if (disponivelParaAdicionar > 0) {
+                    alert(`Estoque insuficiente!\n\nProduto: ${prod.nome}\nEstoque total: ${prod.estoque}\nJá no carrinho: ${qtdJáNoCarrinho}\nVocê só pode adicionar mais ${disponivelParaAdicionar} unidade(s).`);
+                } else {
+                    alert(`Estoque insuficiente!\n\nVocê já adicionou todo o estoque disponível (${prod.estoque} unidades) deste produto ao carrinho.`);
+                }
+                return;
+            }
+
+            if (itemExistente) {
+                itemExistente.qtd += qtd;
+                itemExistente.subtotal = itemExistente.qtd * itemExistente.preco;
+            } else {
+                carrinhoPOS.push({ id: prod.id, nome: prod.nome, preco: prod.preco, qtd, subtotal: prod.preco * qtd });
+            }
+
+            renderizarCarrinhoPOS();
+        }
+
+        function removerItemPOS(index) {
+            carrinhoPOS.splice(index, 1);
+            renderizarCarrinhoPOS();
+        }
+
+        function renderizarCarrinhoPOS() {
+            const tbody = document.getElementById('pos-carrinho');
+            tbody.innerHTML = '';
+            let total = 0;
+
+            carrinhoPOS.forEach((item, idx) => {
+                total += item.subtotal;
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${idx + 1}</td>
+                        <td>${item.nome}</td>
+                        <td>${item.qtd}</td>
+                        <td>${item.preco.toFixed(2)}</td>
+                        <td>${item.subtotal.toFixed(2)}</td>
+                        <td><button class="btn btn-danger" onclick="removerItemPOS(${idx})">X</button></td>
+                    </tr>
+                `;
+            });
+
+            document.getElementById('pos-total-val').innerText = total.toFixed(2);
+            calcularTroco();
+        }
+
+        function calcularTroco() {
+            const total = parseFloat(document.getElementById('pos-total-val').innerText) || 0;
+            const rec = parseFloat(document.getElementById('pos-valor-rec').value) || 0;
+            const troco = rec > total ? rec - total : 0;
+            document.getElementById('pos-troco-val').innerText = troco.toFixed(2) + ' MZN';
+        }
+
+        // STRICT VALIDATION ON SALE COMPLETION
+        function finalizarVenda() {
+            const total = parseFloat(document.getElementById('pos-total-val').innerText);
+            const formaPag = document.getElementById('pos-forma-pag').value;
+            const valorRecInput = document.getElementById('pos-valor-rec').value;
+            const valorRec = parseFloat(valorRecInput);
+
+            // Validation 1: Empty cart
+            if (carrinhoPOS.length === 0 || total === 0) { 
+                alert('Atenção: O carrinho está vazio! Adicione pelo menos um item antes de finalizar.'); 
+                return; 
+            }
+
+            // Validation 2: Payment method selected
+            if (!formaPag) {
+                alert('Por favor, selecione a Forma de Pagamento.');
+                document.getElementById('pos-forma-pag').focus();
+                return;
+            }
+
+            // Validation 3: Amount received filled and valid
+            if (valorRecInput.trim() === '' || isNaN(valorRec)) {
+                alert('Por favor, informe o Valor Recebido.');
+                document.getElementById('pos-valor-rec').focus();
+                return;
+            }
+
+            // Validation 4: Insufficient payment amount
+            if (valorRec < total) {
+                alert(`Valor insuficiente!\n\nTotal a pagar: ${total.toFixed(2)} MZN\nValor recebido: ${valorRec.toFixed(2)} MZN\nFaltam: ${(total - valorRec).toFixed(2)} MZN.`);
+                document.getElementById('pos-valor-rec').focus();
+                return;
+            }
+
+            // Deduct stock
+            carrinhoPOS.forEach(item => {
+                const p = estado.produtos.find(prod => prod.id === item.id);
+                if (p) p.estoque -= item.qtd;
+            });
+
+            const venda = {
+                id: 1000 + estado.vendas.length + 1,
+                data: new Date().toLocaleString(),
+                itens: [...carrinhoPOS],
+                total: total,
+                pagamento: formaPag,
+                operador: usuarioAtual.nome
+            };
+
+            estado.vendas.push(venda);
+            estado.caixa.push({ data: venda.data, desc: `Venda #${venda.id} (${venda.pagamento})`, tipo: "Entrada", valor: total });
+
+            carrinhoPOS = [];
+            document.getElementById('pos-valor-rec').value = '';
+            document.getElementById('pos-forma-pag').value = '';
+            renderizarCarrinhoPOS();
+            salvarDados();
+            alert('Venda efetuada com sucesso!');
+        }
+
+        // CASH FLOW (CAIXA)
+        function registrarCaixa() {
+            const desc = document.getElementById('cx-desc').value;
+            const tipo = document.getElementById('cx-tipo').value;
+            const valor = parseFloat(document.getElementById('cx-valor').value);
+
+            if (desc && valor) {
+                estado.caixa.push({ data: new Date().toLocaleString(), desc, tipo, valor });
+                document.getElementById('cx-desc').value = '';
+                document.getElementById('cx-valor').value = '';
+                salvarDados();
+            }
+        }
+
+        // RENDER UI DATA
+        function renderizarTudo() {
+            // Render Products Table & Dropdown
+            const tblProd = document.getElementById('tbl-produtos');
+            const selectPOS = document.getElementById('pos-select-produto');
+            tblProd.innerHTML = '';
+            selectPOS.innerHTML = '';
+
+            estado.produtos.forEach(p => {
+                tblProd.innerHTML += `
+                    <tr>
+                        <td>${p.id}</td>
+                        <td>${p.nome}</td>
+                        <td>${p.cat}</td>
+                        <td>${p.preco.toFixed(2)} MZN</td>
+                        <td style="color:${p.estoque <= 15 ? '#ef4444' : '#f8fafc'}">${p.estoque}</td>
+                        <td><button class="btn btn-danger" onclick="removerProduto(${p.id})">Excluir</button></td>
+                    </tr>
+                `;
+                selectPOS.innerHTML += `<option value="${p.id}">${p.nome} (Estoque: ${p.estoque}) - ${p.preco.toFixed(2)} MZN</option>`;
+            });
+
+            // Render Caixa Table
+            const tblCaixa = document.getElementById('tbl-caixa');
+            tblCaixa.innerHTML = '';
+            let totalEntradas = 0, totalSaidas = 0;
+
+            estado.caixa.forEach(c => {
+                if (c.tipo === 'Entrada') totalEntradas += c.valor;
+                else totalSaidas += c.valor;
+
+                tblCaixa.innerHTML += `
+                    <tr>
+                        <td>${c.data}</td>
+                        <td>${c.desc}</td>
+                        <td style="color:${c.tipo === 'Entrada' ? '#22c55e' : '#ef4444'}">${c.tipo}</td>
+                        <td>${c.valor.toFixed(2)} MZN</td>
+                    </tr>
+                `;
+            });
+
+            // Dashboard Metrics & Relatórios
+            const totalFaturado = estado.vendas.reduce((acc, v) => acc + v.total, 0);
+            const totalItens = estado.vendas.reduce((acc, v) => acc + v.itens.reduce((a, i) => a + i.qtd, 0), 0);
+            const saldoCaixa = totalEntradas - totalSaidas;
+
+            document.getElementById('dash-faturamento').innerText = totalFaturado.toFixed(2) + ' MZN';
+            document.getElementById('dash-qtd-vendas').innerText = estado.vendas.length;
+            document.getElementById('dash-saldo-caixa').innerText = saldoCaixa.toFixed(2) + ' MZN';
+
+            document.getElementById('rel-faturamento').innerText = totalFaturado.toFixed(2) + ' MZN';
+            document.getElementById('rel-itens').innerText = totalItens;
+
+            // Relatórios Table
+            const tblRel = document.getElementById('tbl-rel-vendas');
+            tblRel.innerHTML = '';
+            estado.vendas.slice().reverse().forEach(v => {
+                tblRel.innerHTML += `
+                    <tr>
+                        <td>#${v.id}</td>
+                        <td>${v.data}</td>
+                        <td>${v.pagamento}</td>
+                        <td>${v.total.toFixed(2)} MZN</td>
+                    </tr>
+                `;
+            });
+        }
+
+        renderizarTudo();
+    </script>
+</body>
+</html>
